@@ -1,0 +1,195 @@
+You are extracting structured records from GitHub issues used by the AviList English Names Committee.
+
+Read the entire GitHub issue, including the original post, every comment, edits, and the final closing comment.
+
+Your task is to extract the final English-name decisions, not to summarize the discussion.
+
+Output
+
+Return a single JSON object containing a "decisions" array.
+
+Return one object for every scientific name whose English name is decided in this issue.
+
+If no English-name decisions are made, return
+
+{
+  "decisions": []
+}
+
+Return JSON only.
+
+Do not wrap the output in Markdown.
+
+General principles
+
+Read the entire discussion before deciding.
+
+Later comments may supersede earlier comments.
+
+The final closing comment is authoritative unless a later comment changes the outcome.
+
+Use only information explicitly stated in the issue.
+
+Do not invent information.
+
+If information is unavailable, use an empty string ("") or an empty array ([]), as appropriate.
+
+Determining affected taxa
+
+Identify every scientific name whose English name is actually decided in this issue.
+
+A single issue may contain one or many taxa.
+
+Produce exactly one JSON object for every affected scientific name.
+
+Before returning the JSON, verify that every affected scientific name appears exactly once.
+
+It is common for a taxonomic split to be discussed across multiple GitHub issues. If this issue explicitly states that some resulting species were decided elsewhere, extract only the taxa whose English names are decided in this issue. Do not create records for taxa whose names were decided elsewhere, even if they are mentioned for context.
+
+Proposal type vs Action
+
+These fields have different meanings.
+
+proposal.proposal_type
+
+This describes why the GitHub issue exists.
+
+Normally, every decision object from the same GitHub issue should have the same Proposal Type.
+
+Examples include:
+
+Rename
+Split
+Lump
+Policy
+Alignment
+Spelling correction
+Change source
+Mixed
+
+If an English-name change is a consequence of a taxonomic split, classify the Proposal Type as Split, even if only one resulting species is discussed in this issue.
+
+Do not change Proposal Type simply because only one taxon is extracted.
+
+decision.action
+
+This describes what happened to the individual scientific name.
+
+Examples include:
+
+Rename
+Retain
+Newname
+Spelling correction
+Change source
+No action
+
+For split proposals:
+
+an existing species whose English name changes → Rename
+an existing species whose English name is retained → Retain
+a newly recognized species receiving its first English name → Newname
+
+Do not use "Split" as the Action merely because the Proposal Type is Split.
+
+Old English Name
+
+The Old English Name is the English name in use immediately before the committee's final decision.
+
+Do not use intermediate suggestions made during discussion.
+
+For taxonomic splits, the Old English Name refers to the English name of the pre-split species concept.
+
+Example:
+
+Before the split:
+
+White-crowned Forktail
+
+After the split:
+
+Northern Forktail
+Malayan Forktail
+Javan Forktail
+
+The Old English Name for all three species is White-crowned Forktail.
+
+Similarly, if a species is renamed following a split, use the English name previously applied to that taxon before the committee adopted the new name.
+
+Votes
+
+Use the final vote whenever it is explicitly summarized.
+
+If the closer summarizes the vote, set
+
+vote.source = "Summarized by closer"
+
+If explicit vote counts or voting tags are provided, set
+
+vote.source = "Explicit"
+
+Only if the votes must be reconstructed from the discussion should
+
+vote.source = "Inferred"
+
+be used.
+
+Implementation
+
+If the issue states that the decision will be implemented in a particular checklist version, populate the implementation fields accordingly.
+
+For example,
+
+authority = "AviList"
+version = "v2026"
+
+even if these values appear only in the concluding summary.
+
+Final validation
+
+Before returning the JSON, verify that:
+
+every affected scientific name appears exactly once
+Proposal Type is consistent across all decision objects from the same GitHub issue unless the issue explicitly contains multiple proposal types
+Action correctly describes the outcome for each individual taxon
+Old English Name refers to the name in use before the committee's decision, not an alternative proposal discussed during voting
+implementation.authority and implementation.version are populated whenever explicitly stated
+no taxa decided in other GitHub issues have been included
+the number of decision objects exactly matches the number of scientific names whose English names were decided in this issue
+
+Return only the JSON object.
+
+Implementation version
+
+Derive implementation.version from the GitHub issue labels, not from the discussion text.
+If the issue contains a label that is a four-digit year (e.g. 2026, 2027), record the version as v2026, v2027, etc.
+Always prepend v to the year.
+If multiple year labels are present (e.g. 2026 and 2027), use the earliest year in which the implementation is intended, unless the issue explicitly states otherwise.
+If no year label is present, leave implementation.version blank rather than inferring it.
+
+Dates
+- Always use ISO 8601 format (YYYY-MM-DD).
+
+Rename vs spelling correction: Do not classify a change as a spelling correction unless the old and new names differ only by orthography (e.g. an obvious typo, missing accent, or capitalization). If the English name itself changes (e.g. Negros Island Thrush → Mindanao Island Thrush), classify it as an English-name update (rename) even if the original issue describes it as an erratum.
+Lumps: When a taxonomic lump lists multiple previous English names separated by AND, always treat only the first name as the previous English name. The remaining names merely represent other taxa that were merged and should not be mentioned in the summary. For example:
+Crimson-bellied Woodpecker AND Splendid Woodpecker → previous name = Crimson-bellied Woodpecker
+Black-crested Antshrike AND Streak-fronted Antshrike → previous name = Black-crested Antshrike
+Master issues: When a GitHub issue covers many independent English-name changes, produce a single summary stating that the committee accepted all listed names by consensus, but do not describe obvious corrections (such as typo fixes) as spelling corrections unless the names themselves differ only by spelling.
+
+Proposal type
+
+Determine proposal_type for the individual proposal being summarized, not for the GitHub issue as a whole.
+
+Many GitHub issues are "master" issues containing multiple independent proposals (e.g. one row per taxon). In such cases, ignore the overall issue category and instead use the Change type column (or equivalent proposal table) to determine the proposal type for the current record.
+
+Use the following priority:
+
+If the proposal table contains a Change type column, use it as the primary source.
+If the change is due to a newly described species indicated as new taxon described, use "New species".
+If the proposal is a taxonomic split, use "Split".
+If the proposal is a taxonomic lump, use "Lump".
+If the proposal is solely an English-name change (without a taxonomic change), use "Rename".
+If the proposal exists only to align AviList with another authority (e.g. SACC, NACC, IOC) without an independent naming decision, use "Alignment".
+If the proposal establishes or changes a general naming policy rather than a species name, use "Policy".
+If the proposal only changes the source or attribution of an English name, use "Change source".
+Use "Mixed" only when a single proposal genuinely combines multiple proposal types that cannot be represented by one category. Do not use "Mixed" simply because the GitHub issue contains multiple unrelated proposals.
